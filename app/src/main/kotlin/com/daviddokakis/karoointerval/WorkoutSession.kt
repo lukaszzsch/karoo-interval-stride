@@ -229,7 +229,7 @@ class WorkoutSession(
         collectInt(DataType.Type.CADENCE_LAP) { v -> _state.update { it.copy(lapCadence = v?.takeIf { c -> c > 0 }) } }
         collectInt(DataType.Type.AVERAGE_CADENCE) { v -> _state.update { it.copy(rideCadence = v?.takeIf { c -> c > 0 }) } }
         _state.update { it.copy(cadTile = store.cadTile) }
-        collectInt(DataType.Type.CALORIES) { v -> _state.update { it.copy(calories = v, lapCaloriesStart = it.lapCaloriesStart ?: v) } }
+        collectInt(DataType.Type.CALORIES) { v -> onCalories(v) }
         collectInt(DataType.Type.MAX_HR) { v -> _state.update { it.copy(rideMaxHr = v) } }
         collectInt(DataType.Type.MAX_HR_LAP) { v -> _state.update { it.copy(lapMaxHr = v) } }
         collectInt(DataType.Type.MAX_POWER_LAP) { v -> _state.update { it.copy(lapMaxPower = v) } }
@@ -742,7 +742,10 @@ class WorkoutSession(
     private var cadSum = 0.0
     private var cadSamples = 0
     private var maxPower = 0
-    /** The ride's calories when the workout started (its own calories are what's added since). */
+    /**
+     * The ride's calories when the workout started (its own calories are what's added since).
+     * Null until the Karoo gives a value: see [onCalories].
+     */
     private var caloriesAtStart: Int? = null
     private var sinceLive = 0L
     private var sinceDrift = 0L
@@ -774,6 +777,17 @@ class WorkoutSession(
     private val rideDrift = Drift()
     private val lapDrift = Drift()
 
+    /**
+     * The Karoo's ride calories. When it had no value yet as the workout started (the ride not
+     * recording yet, or the app just restarted), the start is set by the first value: that value
+     * itself while the workout hasn't run yet, else 0 (calories the ride didn't have yet are all
+     * the workout's). Before, the start then followed the current value and the tile stayed at 0.
+     */
+    private fun onCalories(v: Int?) {
+        if (v != null && caloriesAtStart == null) caloriesAtStart = if (workoutMs == 0L) v else 0
+        _state.update { it.copy(calories = v, lapCaloriesStart = it.lapCaloriesStart ?: v) }
+    }
+
     private fun resetTotals() {
         workoutMs = 0
         cadSum = 0.0
@@ -797,7 +811,7 @@ class WorkoutSession(
         avgHr = if (hrSamples > 0) (hrSum / hrSamples).roundToInt() else null,
         avgCadence = if (cadSamples > 0) (cadSum / cadSamples).roundToInt() else null,
         maxPower = maxPower.takeIf { it > 0 },
-        calories = _state.value.calories?.let { now -> (now - (caloriesAtStart ?: now)).coerceAtLeast(0) },
+        calories = _state.value.calories?.let { now -> caloriesAtStart?.let { (now - it).coerceAtLeast(0) } },
         driftPct = workoutDrift.value(),
     )
 
