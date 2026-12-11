@@ -13,6 +13,8 @@
     <color name="watts_in_range">#FF97C459</color>
     <color name="watts_under">#FF85B7EB</color>
     <color name="watts_over">#FFF09595</color>
+    <!-- Just outside the target range: amber -->
+    <color name="watts_near">#FFF2C94C</color>
 
     <color name="power_icon">#FFFAC775</color>
     <color name="heart_icon">#FFFF5C66</color>
@@ -54,6 +56,7 @@
     <!-- Power gauge: grey arc, target range in green (>= 3:1 against the page) -->
     <color name="gauge_track">#FF3A3A38</color>
     <color name="gauge_band">#FF7DB548</color>
+    <color name="gauge_near">#FFF2C94C</color>
     <!-- Karoo native styling: Karoo's icon green, Karoo's button yellow (both modes, black symbol),
          and a grey, disabled skip button while paused -->
     <color name="karoo_green">#FF1DB872</color>

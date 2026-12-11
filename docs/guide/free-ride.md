@@ -4,7 +4,14 @@ With no workout picked, Interval Screen shows a free-ride screen instead.
 
 <img src="images/free-ride.png" width="240" alt="Free-ride screen">
 
-- **Big number**: 3-second power.
+- **Big number**: 3-second power, with the power zone you're in beside the top row ("Z3 Tempo",
+  in the zone's colour). On the power gauge the zone's name sits above the watts.
+- **Tap the top row** (heart rate or cadence, or the last lap above the gauge) to make something
+  else the big number: power → cadence → speed → heart rate → power. While it isn't power, the
+  watts move up to the top row and the badge says what the big number is ("Kadencja", "km/h",
+  "Tętno"). A metric with no sensor is skipped; the choice is remembered.
+- **Clocks of an hour or more** show the hours and minutes big and the seconds small
+  ("1:07" and a small ":48"), so they stay big on the narrow screen.
 - **Lap avg** tile: average power of the Karoo's current lap. Tap it to switch to **Lap NP**, like
   on the [workout screen](tiles.md).
 - **Heart rate** tile: takes the colour of your heart rate zone, from your Karoo rider profile

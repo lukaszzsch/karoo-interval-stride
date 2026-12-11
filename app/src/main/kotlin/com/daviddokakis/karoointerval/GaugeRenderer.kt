@@ -48,8 +48,17 @@ class GaugeRenderer(private val context: Context) {
         }
     }
 
-    /** The arc that gives the watts the biggest size in a [w] × [h] space (flatter when short). */
-    private fun layout(w: Float, h: Float, text: String): Layout {
+    /** The zone name above the watts (free ride), [ZONE_LABEL] × the width, bold. */
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.DEFAULT_BOLD
+    }
+
+    /**
+     * The arc that gives the watts the biggest size in a [w] × [h] space (flatter when short).
+     * With a [label] (the zone name), a line is kept free above the digits for it, inside the arc.
+     */
+    private fun layout(w: Float, h: Float, text: String, label: String? = null): Layout {
         val sw = w * 0.07f
         val gap = w * 0.014f
         // Room around the arc for the needle, which sticks out past the arc's edge (plus its
@@ -74,7 +83,14 @@ class GaugeRenderer(private val context: Context) {
                     val top = base - CAP * f
                     val x = min(tw / 2f, inner - 1f)
                     val arcY = cy - sqrt(max(0f, inner * inner - x * x))
-                    if (tw / 2f < inner && top >= arcY) lo = f else hi = f
+                    // The label's line: its width and height above the digits, clear of the arc too.
+                    val labelOk = label == null || run {
+                        val lw = labelPaint.measureText(label)
+                        val lTop = top - LABEL_GAP * w - labelLineHeight()
+                        val lx = min(lw / 2f, inner - 1f)
+                        lw / 2f < inner && lTop >= cy - sqrt(max(0f, inner * inner - lx * lx))
+                    }
+                    if (tw / 2f < inner && top >= arcY && labelOk) lo = f else hi = f
                 }
                 if (best == null || lo > best.textSize + 0.5f) {
                     best = Layout(sweep, r, cy, sw, lo, min(h - gap, endY + 0.22f * lo))
@@ -93,6 +109,9 @@ class GaugeRenderer(private val context: Context) {
      */
     /** Garmin style: the arc red outside the target band instead of grey (Settings). */
     var redOutside = false
+
+    /** Settings › Żółta strefa: an amber stretch this many watts wide on each side of the band (0 = none). */
+    var nearWatts = 0
 
     fun render(
         width: Int, height: Int, watts: Int?, target: Int?, range: IntRange?, numberColor: Int,
@@ -127,9 +146,22 @@ class GaugeRenderer(private val context: Context) {
             fun fraction(v: Float) = ((v - lo) / (hi - lo)).coerceIn(0f, 1f)
 
             if (range != null) {
-                arc.color = color(if (karooStyle) R.color.karoo_green else R.color.gauge_band)
                 val a = fraction(range.first.toFloat())
                 val b = fraction(range.last.toFloat())
+                if (nearWatts > 0) {
+                    // Amber just outside the band, drawn first with flat ends so the green band's
+                    // rounded ends sit on top of it.
+                    val nearColor = color(R.color.gauge_near)
+                    val near = Paint(arc).apply {
+                        strokeCap = Paint.Cap.BUTT
+                        color = nearColor
+                    }
+                    val a0 = fraction((range.first - nearWatts).toFloat())
+                    val b1 = fraction((range.last + nearWatts).toFloat())
+                    c.drawArc(oval, start + a0 * g.sweep, (a - a0) * g.sweep, false, near)
+                    c.drawArc(oval, start + b * g.sweep, (b1 - b) * g.sweep, false, near)
+                }
+                arc.color = color(if (karooStyle) R.color.karoo_green else R.color.gauge_band)
                 c.drawArc(oval, start + a * g.sweep, (b - a) * g.sweep, false, arc)
             }
 
@@ -172,6 +204,8 @@ class GaugeRenderer(private val context: Context) {
     fun renderZones(
         width: Int, height: Int, watts: Int?, zones: List<IntRange>, ftp: Int?, numberColor: Int,
         karooStyle: Boolean = false,
+        /** The zone's name ("Z3 Tempo"), drawn above the watts in [numberColor]; null for none. */
+        zoneLabel: String? = null,
     ): Bitmap {
         val bounds = zoneBounds(zones, ftp) ?: return render(width, height, watts, null, null, numberColor, karooStyle)
         val w = width.coerceAtLeast(1)
@@ -180,7 +214,8 @@ class GaugeRenderer(private val context: Context) {
         val c = Canvas(bmp)
         val text = watts?.toString() ?: "--"
         styleNumber(karooStyle)
-        val g = layout(w.toFloat(), h.toFloat(), text)
+        labelPaint.textSize = w * ZONE_LABEL
+        val g = layout(w.toFloat(), h.toFloat(), text, zoneLabel)
 
         val cx = w / 2f
         val oval = RectF(cx - g.r, g.cy - g.r, cx + g.r, g.cy + g.r)
@@ -229,8 +264,16 @@ class GaugeRenderer(private val context: Context) {
         numberPaint.color = numberColor
         numberPaint.textSize = g.textSize
         c.drawText(text, cx, g.baseline, numberPaint)
+        if (zoneLabel != null) {
+            labelPaint.color = numberColor
+            val digitsTop = g.baseline - CAP * g.textSize
+            c.drawText(zoneLabel, cx, digitsTop - LABEL_GAP * w - labelPaint.descent(), labelPaint)
+        }
         return bmp
     }
+
+    /** Height of the label's line (ascent to descent) at its current size. */
+    private fun labelLineHeight(): Float = labelPaint.descent() - labelPaint.ascent()
 
     /**
      * The 6 zones as watt ranges: the Karoo profile's, else the Karoo's default split of the FTP.
@@ -257,6 +300,10 @@ class GaugeRenderer(private val context: Context) {
     companion object {
         /** Digit height as a share of the text size (IBM Plex). */
         private const val CAP = 0.71f
+
+        /** The zone label's text size and its gap above the digits, as shares of the width. */
+        private const val ZONE_LABEL = 0.065f
+        private const val LABEL_GAP = 0.02f
 
         /**
          * How far the needle reaches past the arc's outer edge, as a share of the width: its

@@ -223,6 +223,7 @@ class WorkoutSession(
         scope.launch { store.tileOutline.collect { on -> _state.update { it.copy(tileOutline = on) } } }
         scope.launch { store.zonePalette.collect { p -> _state.update { it.copy(zonePalette = p) } } }
         scope.launch { store.gaugeRedOutside.collect { on -> _state.update { it.copy(gaugeRedOutside = on) } } }
+        scope.launch { store.nearRangeWatts.collect { w -> _state.update { it.copy(nearRangeWatts = w) } } }
         scope.launch { store.hrTileZone.collect { on -> _state.update { it.copy(hrTileZone = on) } } }
         scope.launch { store.intervalEndAlert.collect { a -> _state.update { it.copy(intervalEndAlert = a) } } }
         scope.launch { store.filledText.collect { t -> _state.update { it.copy(filledText = t) } } }
@@ -258,7 +259,7 @@ class WorkoutSession(
         scope.launch { tickLoop() }
         scope.launch { store.karooStyle.collect { on -> _state.update { it.copy(karooStyle = on) } } }
         scope.launch { store.appearance.collect { a -> _state.update { it.copy(appearance = a) } } }
-        _state.update { it.copy(wattsMode = store.wattsMode, targetShowsRange = store.targetShowsRange, lapShowsNp = store.lapShowsNp, hrShowsLap = store.hrShowsLap, clockShowsElapsed = store.clockShowsElapsed, freeClockShowsRide = store.freeClockShowsRide, freeChartSpan = store.freeChartSpan, freePowerTile = store.freePowerTile, freeHrTile = store.freeHrTile, leftTileIndex = store.leftTileIndex, rightTileIndex = store.rightTileIndex) }
+        _state.update { it.copy(wattsMode = store.wattsMode, targetShowsRange = store.targetShowsRange, lapShowsNp = store.lapShowsNp, hrShowsLap = store.hrShowsLap, clockShowsElapsed = store.clockShowsElapsed, freeClockShowsRide = store.freeClockShowsRide, freeChartSpan = store.freeChartSpan, freePowerTile = store.freePowerTile, freeHrTile = store.freeHrTile, leftTileIndex = store.leftTileIndex, rightTileIndex = store.rightTileIndex, freeFocus = store.freeFocus) }
     }
 
     /** Today's intensity in % (targets and ERG follow it). */
@@ -480,6 +481,28 @@ class WorkoutSession(
             val up = !_state.value.clockShowsElapsed
             store.clockShowsElapsed = up
             _state.update { it.copy(clockShowsElapsed = up) }
+        }
+    }
+
+    /**
+     * Free ride, tap on the top row: the big number goes on to the next metric (power → cadence →
+     * speed → heart rate → power). One with no reading right now (no sensor) is skipped.
+     */
+    fun cycleFreeFocus() {
+        scope.launch {
+            val st = _state.value
+            var f = st.freeFocus.next()
+            while (f != FreeFocus.POWER && when (f) {
+                    FreeFocus.CADENCE -> (st.cadence ?: 0) <= 0
+                    FreeFocus.SPEED -> st.speedMs == null
+                    FreeFocus.HEART_RATE -> (st.heartRate ?: 0) <= 0
+                    FreeFocus.POWER -> false
+                }
+            ) {
+                f = f.next()
+            }
+            store.freeFocus = f
+            _state.update { it.copy(freeFocus = f) }
         }
     }
 

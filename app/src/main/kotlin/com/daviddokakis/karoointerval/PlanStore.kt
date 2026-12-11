@@ -199,6 +199,23 @@ class PlanStore private constructor(context: Context) {
         _gaugeRedOutside.value = on
     }
 
+    private val _nearRangeWatts = MutableStateFlow(prefs.getInt("near_range_watts", NEAR_RANGE_DEFAULT))
+    /**
+     * Amber band just outside the target range, in watts (0 = off): 3 s power up to this far
+     * below or above the range shows amber instead of blue / red (from KarooCockpit).
+     */
+    val nearRangeWatts: StateFlow<Int> = _nearRangeWatts
+
+    fun setNearRangeWatts(watts: Int) {
+        prefs.edit().putInt("near_range_watts", watts).apply()
+        _nearRangeWatts.value = watts
+    }
+
+    /** Free ride: what the big number shows (tap the top row to go on to the next; remembered). */
+    var freeFocus: FreeFocus
+        get() = FreeFocus.entries.firstOrNull { it.name == prefs.getString("free_focus", null) } ?: FreeFocus.POWER
+        set(value) = prefs.edit().putString("free_focus", value.name).apply()
+
     private val _tileOutline = MutableStateFlow(prefs.getBoolean("tile_outline", false))
     /** Tiles drawn as an outline instead of a grey fill. */
     val tileOutline: StateFlow<Boolean> = _tileOutline
@@ -364,6 +381,8 @@ class PlanStore private constructor(context: Context) {
     }
 
     companion object {
+        /** Settings › Żółta strefa: the default width of the amber band (watts). */
+        const val NEAR_RANGE_DEFAULT = 10
         private const val KEY_FTP = "ftp"
         private const val KEY_LAST_FTP = "last_ftp"
         private const val KEY_API_KEY = "stride_token"

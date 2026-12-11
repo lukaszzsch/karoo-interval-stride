@@ -231,6 +231,20 @@ class SettingsActivity : AppearanceActivity() {
         form.addView(settingsHelp(getString(R.string.gauge_outside_help)))
         form.addView(settingsDivider())
 
+        // Amber band just outside the target: Off / 5 / 10 / 15 W
+        form.addView(settingsHeading(R.drawable.ic_bolt_filled, getString(R.string.near_range)))
+        form.addView(
+            segmented(
+                listOf(R.string.off to 0, R.string.near_range_5 to 5, R.string.near_range_10 to 10, R.string.near_range_15 to 15),
+                store.nearRangeWatts.value,
+            ) { watts ->
+                store.setNearRangeWatts(watts)
+                render()
+            },
+        )
+        form.addView(settingsHelp(getString(R.string.near_range_help)))
+        form.addView(settingsDivider())
+
         // Top row: Auto / Heart rate / Cadence / Target
         form.addView(settingsHeading(R.drawable.ic_heart, getString(R.string.top_row)))
         form.addView(
