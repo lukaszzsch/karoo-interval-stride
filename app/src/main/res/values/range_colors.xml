@@ -11,4 +11,7 @@
     <color name="range_bg_in_clear">#00B4CE95</color>
     <color name="range_bg_over">#FFF1A9A8</color>
     <color name="range_bg_over_clear">#00F1A9A8</color>
+    <!-- Just outside the range (Settings › Żółta strefa): amber -->
+    <color name="range_bg_near">#FFF6D98C</color>
+    <color name="range_bg_near_clear">#00F6D98C</color>
 </resources>

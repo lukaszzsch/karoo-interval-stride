@@ -762,9 +762,11 @@
     <!-- Heart rate, centred on the same line as the gear and pause icons (40dp row: icons are
          24dp, 8dp from the top, clear of Karoo's swipe-down strip). -->
     <FrameLayout
+        android:id="@+id/top_value"
         android:layout_width="wrap_content"
         android:layout_height="40dp"
-        android:layout_gravity="top|center_horizontal">
+        android:layout_gravity="top|center_horizontal"
+        android:minWidth="88dp">
 
         <LinearLayout
                 android:layout_width="wrap_content"
@@ -795,6 +797,28 @@
                     android:textSize="20sp" />
             </LinearLayout>
     </FrameLayout>
+
+    <!-- Free ride: the power zone you're in ("Z3 Tempo", in the zone colour), or what the big
+         number shows when the top row was tapped to swap it ("Kadencja", "km/h", "Tętno"). Right of
+         the top row, where the pause button is during a workout. -->
+    <TextView
+        android:id="@+id/zone_badge"
+        android:layout_width="84dp"
+        android:layout_height="22dp"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="9dp"
+        android:layout_marginEnd="6dp"
+        android:autoSizeMaxTextSize="13sp"
+        android:autoSizeMinTextSize="8sp"
+        android:autoSizeStepGranularity="1sp"
+        android:autoSizeTextType="uniform"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:paddingStart="5dp"
+        android:paddingEnd="5dp"
+        android:textStyle="bold"
+        android:visibility="gone" />
 
     <!-- Resume button while you've paused the workout: a green half-pill, rounded on the left and
          flat against the screen edge. Replaces the small pause button. -->

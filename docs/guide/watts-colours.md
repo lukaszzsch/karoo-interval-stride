@@ -5,6 +5,11 @@ The colours tell you at a glance whether you're on target:
 - **Blue**: below the target range
 - **Green**: in the range
 - **Red**: above the range
+- **Amber**: just outside the range, on either side (10 W by default)
+
+The amber band is set in Settings › **Żółta strefa obok celu**: off, 5, 10 or 15 W. Only a
+bigger miss turns blue or red, so a gust of wind or a short rise doesn't flash the screen red. On
+the power gauge the band shows as amber stretches on both sides of the green range.
 
 The range is the interval's own range from intervals.icu (±2.5% by default), or ±3% if the
 interval has none. The colours follow 3-second power.

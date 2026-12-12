@@ -60,6 +60,7 @@ class IntervalDataType(
                     s.autoConfirmLeft, s.finishArmed, s.finished, s.ergActive, s.intensityPct, s.clockShowsElapsed, s.freeChartSpan, s.waiting, s.summary, s.freePowerTile, s.freeHrTile, s.topRow, s.tileOutline, s.cadTile, s.lapCadence, s.rideCadence, s.gaugeRedOutside, s.zonePalette, s.hrTileZone, s.intervalEndAlert, s.filledText, s.rideNp, s.rideIf, s.rideTss,
                     s.indoor, s.rideIdle, s.ergConnected, s.trainerOutdoor,
                     s.infoOpen, s.infoShowsRide, s.infoZoneColors, s.freeLastLap, s.freeClockShowsRide, s.ratingSummary, s.leftTile, s.rightTile, s.leftTileIndex, s.rightTileIndex,
+                    s.nearRangeWatts, s.freeFocus,
                     // Each new second of the interval clock redraws as soon as the Karoo allows,
                     // so the clock never skips one (redraws paced only by the 1 s timer could land
                     // either side of a second). Not during a countdown: its numbers set the pace.
@@ -144,6 +145,8 @@ class IntervalDataType(
         val rightTile: List<TileMetric>?,
         val leftTileIndex: Int,
         val rightTileIndex: Int,
+        val nearRangeWatts: Int,
+        val freeFocus: FreeFocus,
         val elapsedSec: Int,
     )
 

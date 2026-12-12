@@ -50,6 +50,7 @@ internal object ThemeOverrides {
         R.drawable.bg_zw_5 to R.color.zw_bg_5,
         R.drawable.bg_zw_6 to R.color.zw_bg_6,
         R.drawable.bg_range_over to R.color.range_bg_over,
+        R.drawable.bg_range_near to R.color.range_bg_near,
         R.drawable.bg_range_under to R.color.range_bg_under,
         R.drawable.bg_resume to R.color.resume_bg,
         R.drawable.bg_resume_alt to R.color.resume_bg_alt,

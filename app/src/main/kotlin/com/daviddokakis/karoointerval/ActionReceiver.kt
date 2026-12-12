@@ -32,6 +32,7 @@ class ActionReceiver : BroadcastReceiver() {
             ACTION_TOGGLE_INFO -> session.toggleInfo()
             ACTION_INFO_SCOPE -> session.toggleInfoScope()
             ACTION_FREE_CLOCK -> session.toggleFreeClock()
+            ACTION_FREE_FOCUS -> session.cycleFreeFocus()
         }
     }
 
@@ -59,5 +60,6 @@ class ActionReceiver : BroadcastReceiver() {
         const val ACTION_TOGGLE_INFO = "com.daviddokakis.karoointerval.TOGGLE_INFO"
         const val ACTION_INFO_SCOPE = "com.daviddokakis.karoointerval.INFO_SCOPE"
         const val ACTION_FREE_CLOCK = "com.daviddokakis.karoointerval.FREE_CLOCK"
+        const val ACTION_FREE_FOCUS = "com.daviddokakis.karoointerval.FREE_FOCUS"
     }
 }

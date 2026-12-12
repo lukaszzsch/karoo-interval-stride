@@ -6,7 +6,10 @@ import android.content.Intent
 import android.graphics.Typeface
 import android.os.Build
 import android.os.SystemClock
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextPaint
+import android.text.style.RelativeSizeSpan
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
@@ -110,6 +113,7 @@ class ScreenRenderer(private val context: Context, private val config: ViewConfi
     private val infoIntent: PendingIntent by lazy { actionIntent(ActionReceiver.ACTION_TOGGLE_INFO, 22) }
     private val infoScopeIntent: PendingIntent by lazy { actionIntent(ActionReceiver.ACTION_INFO_SCOPE, 24) }
     private val freeClockIntent: PendingIntent by lazy { actionIntent(ActionReceiver.ACTION_FREE_CLOCK, 23) }
+    private val freeFocusIntent: PendingIntent by lazy { actionIntent(ActionReceiver.ACTION_FREE_FOCUS, 25) }
     private val rateIntent: PendingIntent by lazy {
         PendingIntent.getActivity(
             context,
@@ -207,6 +211,7 @@ class ScreenRenderer(private val context: Context, private val config: ViewConfi
         val wattsColor = if (s.wattsMode.colorsText && range != null) {
             when (range) {
                 RangeState.UNDER -> R.color.watts_under
+                RangeState.NEAR -> R.color.watts_near
                 RangeState.IN -> R.color.watts_in_range
                 RangeState.OVER -> R.color.watts_over
             }
@@ -218,6 +223,7 @@ class ScreenRenderer(private val context: Context, private val config: ViewConfi
             if (gaugeW > 0) {
                 val extra = if (tilesRowGone) ((if (karoo) 54 else 52) * density * scale).toInt() else 0
                 gauge.redOutside = s.gaugeRedOutside
+                gauge.nearWatts = s.nearRangeWatts
                 v.setImageViewBitmap(R.id.gauge, gauge.render(gaugeW, gaugeHeightPx(karoo, s.navigating) + extra, s.power3s, s.target, s.targetRange, color(wattsColor), karoo))
             }
         } else {
@@ -227,6 +233,7 @@ class ScreenRenderer(private val context: Context, private val config: ViewConfi
         val upperBg = if (s.wattsMode.colorsBackground && range != null) {
             when (range) {
                 RangeState.UNDER -> R.drawable.bg_range_under
+                RangeState.NEAR -> R.drawable.bg_range_near
                 RangeState.IN -> R.drawable.bg_range_in
                 RangeState.OVER -> R.drawable.bg_range_over
             }
@@ -334,13 +341,15 @@ class ScreenRenderer(private val context: Context, private val config: ViewConfi
         // Tap the clock: time left in the interval (−1:35, default) ↔ time in it so far (3:25).
         v.setTextViewText(
             R.id.time_left,
-            if (s.waiting) {
-                s.currentStep?.let { formatClock(it.durationSec) } ?: "--:--"
-            } else if (s.clockShowsElapsed) {
-                s.currentStep?.let { formatClock(s.elapsedInStepSec.coerceAtMost(it.durationSec)) } ?: "--:--"
-            } else {
-                s.intervalRemainingSec?.let { "\u2212" + formatClock(it) } ?: "--:--"
-            },
+            clockText(
+                if (s.waiting) {
+                    s.currentStep?.let { formatClock(it.durationSec) } ?: "--:--"
+                } else if (s.clockShowsElapsed) {
+                    s.currentStep?.let { formatClock(s.elapsedInStepSec.coerceAtMost(it.durationSec)) } ?: "--:--"
+                } else {
+                    s.intervalRemainingSec?.let { "\u2212" + formatClock(it) } ?: "--:--"
+                },
+            ),
         )
         v.setOnClickPendingIntent(R.id.time_left, clockToggleIntent)
         applyClockFlash(v, s)
@@ -977,14 +986,32 @@ class ScreenRenderer(private val context: Context, private val config: ViewConfi
             val text = context.getString(t.label).let { if (s.karooStyle) it.uppercase() else it }
             c.drawText(text, tx + 6 * k, ty + 13 * k, labelP)
             val valueText = t.value ?: "--"
+            // A time of an hour or more: "1:07" big, ":48" small (the seconds matter least).
+            val split = splitLongClock(valueText)
+            fun width(): Float = if (split == null) valueP.measureText(valueText) else {
+                val big = valueP.measureText(split.first)
+                val ts = valueP.textSize
+                valueP.textSize = ts * CLOCK_SECONDS_SCALE
+                val small = valueP.measureText(split.second)
+                valueP.textSize = ts
+                big + small
+            }
             // As big as the tile allows, up to 26sp
             var sz = minOf(26 * k, tileH - 18 * k)
             valueP.textSize = sz
-            while (sz > 10 * k && valueP.measureText(valueText) > tileW - 12 * k) {
+            while (sz > 10 * k && width() > tileW - 12 * k) {
                 sz -= 1 * k
                 valueP.textSize = sz
             }
-            c.drawText(valueText, tx + 6 * k, ty + tileH - 6 * k, valueP)
+            if (split == null) {
+                c.drawText(valueText, tx + 6 * k, ty + tileH - 6 * k, valueP)
+            } else {
+                c.drawText(split.first, tx + 6 * k, ty + tileH - 6 * k, valueP)
+                val bigW = valueP.measureText(split.first)
+                valueP.textSize = sz * CLOCK_SECONDS_SCALE
+                c.drawText(split.second, tx + 6 * k + bigW, ty + tileH - 6 * k, valueP)
+                valueP.textSize = sz
+            }
             valueP.color = ink0
             labelP.color = label0
         }
@@ -999,7 +1026,8 @@ class ScreenRenderer(private val context: Context, private val config: ViewConfi
         tiles.forEach { setBg(v, it, R.drawable.bg_outline) }
     }
 
-    private enum class RangeState { UNDER, IN, OVER }
+    /** [NEAR]: just outside the range, within Settings › Żółta strefa (amber). */
+    private enum class RangeState { UNDER, NEAR, IN, OVER }
 
     /**
      * Where 3 s power sits against the target range, or null when the colours shouldn't show:
@@ -1009,9 +1037,10 @@ class ScreenRenderer(private val context: Context, private val config: ViewConfi
         if (s.finished || s.workoutPaused || s.paused || s.waiting) return null
         val p = s.power3s ?: return null
         val range = s.targetRange ?: return null
+        val near = s.nearRangeWatts.coerceAtLeast(0)
         return when {
-            p < range.first -> RangeState.UNDER
-            p > range.last -> RangeState.OVER
+            p < range.first -> if (range.first - p <= near) RangeState.NEAR else RangeState.UNDER
+            p > range.last -> if (p - range.last <= near) RangeState.NEAR else RangeState.OVER
             else -> RangeState.IN
         }
     }
@@ -1024,7 +1053,10 @@ class ScreenRenderer(private val context: Context, private val config: ViewConfi
      * Karoo's power zones; tap it for the span. The gauge layouts show the last lap up top.
      */
     private fun renderFreeRide(s: ScreenState): RemoteViews {
-        val gaugeMode = s.wattsMode == WattsMode.GAUGE
+        // Tap the top row: cadence, speed or heart rate as the big number (on the number layout,
+        // the gauge being for watts), the watts moving up to the top row.
+        val focus = s.freeFocus
+        val gaugeMode = s.wattsMode == WattsMode.GAUGE && focus == FreeFocus.POWER
         val karoo = s.karooStyle
         val layout = when {
             gaugeMode && karoo -> R.layout.field_interval_gauge_karoo
@@ -1089,26 +1121,33 @@ class ScreenRenderer(private val context: Context, private val config: ViewConfi
         // Watts in the colour of the Karoo power zone they're in, like the range colours in a
         // workout: tap cycles plain, coloured number, coloured background, both, and the gauge.
         val zone = s.power3s?.takeIf { it > 0 && !s.paused }?.let { powerZoneIndex(it, s.powerZones, s.profileFtp) }
+        // The zone's name only with zones or an FTP to place the watts in.
+        val zoneNamed = zone.takeIf { s.powerZones.size >= 2 || (s.profileFtp ?: 0) > 0 }
         val zoneText = zone?.let { ZonePalette.current.texts[it] }
-        val wattsColor = if (s.wattsMode.colorsText && zoneText != null) zoneText else R.color.text
+        // Zone colours belong to the watts: none while the big number shows something else.
+        val zoneShown = zone.takeIf { focus == FreeFocus.POWER }
+        val wattsColor = if (s.wattsMode.colorsText && zoneText != null && zoneShown != null) zoneText else R.color.text
         if (gaugeMode) {
             // No target band without a workout: the arc shows the 6 power zones, the zone you're in
-            // drawn wide with the needle in it, and the number takes the zone colour.
+            // drawn wide with the needle in it, its name above the number, which takes the zone colour.
             val gaugeW = (config.viewSize.first - 16 * density).toInt()
             if (gaugeW > 0) {
-                v.setImageViewBitmap(R.id.gauge, gauge.renderZones(gaugeW, gaugeHeightPx(karoo, s.navigating), s.power3s, s.powerZones, s.profileFtp, color(zoneText ?: R.color.text), karoo))
+                val label = zoneNamed?.let { zoneName(it) }
+                v.setImageViewBitmap(R.id.gauge, gauge.renderZones(gaugeW, gaugeHeightPx(karoo, s.navigating), s.power3s, s.powerZones, s.profileFtp, color(zoneText ?: R.color.text), karoo, label))
             }
         } else {
-            v.setTextViewText(R.id.watts, s.power3s?.toString() ?: "--")
+            v.setTextViewText(R.id.watts, freeBigText(s, focus))
             v.setTextColor(R.id.watts, color(wattsColor))
+            applyZoneBadge(v, s, focus, zoneNamed)
         }
-        val upperBg = if (s.wattsMode.colorsBackground && zone != null) {
-            ZonePalette.current.backgrounds[zone]
+        val upperBg = if (s.wattsMode.colorsBackground && zoneShown != null) {
+            ZonePalette.current.backgrounds[zoneShown]
         } else {
             0
         }
         if (upperBg != 0) setBg(v, R.id.upper, upperBg) else v.setInt(R.id.upper, "setBackgroundResource", 0)
-        v.setOnClickPendingIntent(if (gaugeMode) R.id.gauge else R.id.watts, wattsColorIntent)
+        // Tap the watts for how they're coloured; with something else big, a tap goes on to the next.
+        v.setOnClickPendingIntent(if (gaugeMode) R.id.gauge else R.id.watts, if (focus == FreeFocus.POWER) wattsColorIntent else freeFocusIntent)
         val labelColor = color(if (upperBg != 0 || karoo) R.color.text else R.color.text_secondary)
         v.setTextColor(R.id.lap_avg_label, labelColor)
         v.setTextColor(if (gaugeMode) R.id.hr_label else R.id.target_label, labelColor)
@@ -1159,7 +1198,7 @@ class ScreenRenderer(private val context: Context, private val config: ViewConfi
             if (done) v.setOnClickPendingIntent(R.id.interval_label, rateIntent)
         }
         // Tap the clock: the lap's time ↔ the ride's time.
-        v.setTextViewText(R.id.time_left, (if (s.freeClockShowsRide) s.rideTimeSec else s.lapTimeSec)?.let(::formatClock) ?: "--:--")
+        v.setTextViewText(R.id.time_left, clockText((if (s.freeClockShowsRide) s.rideTimeSec else s.lapTimeSec)?.let(::formatClock) ?: "--:--"))
         v.setOnClickPendingIntent(R.id.time_left, freeClockIntent)
         // No interval to fill: the bar keeps its space so the tiles stay where they are.
         v.setViewVisibility(R.id.interval_progress, View.INVISIBLE)
@@ -1207,21 +1246,30 @@ class ScreenRenderer(private val context: Context, private val config: ViewConfi
                 s.lastLapCadence?.takeIf { it > 0 }?.let { "$it rpm" },
             )
             val showLast = turns.isNotEmpty() && s.freeLastLap
-            v.setViewVisibility(R.id.target_block, if (showLast) View.VISIBLE else View.INVISIBLE)
+            // Kept on screen (empty) when there's no last lap to show, so a tap there still swaps
+            // the big number (an invisible view takes no taps).
+            v.setViewVisibility(R.id.target_block, View.VISIBLE)
             // Right edge of the field (132 dp / 8 dp: no pause button without a workout): one line, the
             // short label and a slightly smaller value, so it fits the Karoo's narrow screen.
             v.setViewPadding(R.id.target_block, (132 * density).toInt(), 0, (8 * density).toInt(), 0)
             v.setInt(R.id.target_label, "setMaxLines", 1)
             v.setInt(R.id.target, "setMaxLines", 1)
             v.setTextViewTextSize(R.id.target, TypedValue.COMPLEX_UNIT_PX, LAST_LAP_VALUE_SP * density * scale)
-            v.setTextViewText(R.id.target_label, context.getString(R.string.last_lap_short))
-            val turn = if (turns.isEmpty()) "" else turns[((SystemClock.elapsedRealtime() / LAST_LAP_TURN_MS) % turns.size).toInt()]
+            v.setTextViewText(R.id.target_label, if (showLast) context.getString(R.string.last_lap_short) else "")
+            val turn = if (!showLast) "" else turns[((SystemClock.elapsedRealtime() / LAST_LAP_TURN_MS) % turns.size).toInt()]
             v.setTextViewText(R.id.target, turn)
         } else {
             v.setViewVisibility(R.id.target_tile, View.GONE)
         }
 
         applyTopRow(v, s, top, gaugeMode, karoo, free = true)
+        if (focus != FreeFocus.POWER) {
+            // The big number shows something else: the watts take its place in the top row.
+            v.setViewVisibility(if (karoo) R.id.th_interval_karoo_10 else R.id.th_interval_7, View.GONE)
+            v.setTextViewText(R.id.hr, "${s.power3s?.toString() ?: "--"} W")
+        }
+        // Tap the top row: the next metric as the big number (power → cadence → speed → HR).
+        v.setOnClickPendingIntent(if (gaugeMode) R.id.target_block else R.id.top_value, freeFocusIntent)
         applyTileStyle(v, s, gaugeMode)
         if (gaugeMode) applyHrZoneTile(v, s, freeHrShown)
         // The ride's heart rate drift, when the power or HR tile shows it.
@@ -1243,6 +1291,61 @@ class ScreenRenderer(private val context: Context, private val config: ViewConfi
         }
         v.setOnClickPendingIntent(R.id.free_chart, freeChartIntent)
         return v
+    }
+
+    /** A clock for a TextView: an hour or more as "1:07" with a small ":48" (see [splitLongClock]). */
+    private fun clockText(text: String): CharSequence {
+        val (big, small) = splitLongClock(text) ?: return text
+        return SpannableString(big + small).apply {
+            setSpan(RelativeSizeSpan(CLOCK_SECONDS_SCALE), big.length, big.length + small.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+
+    /** Free ride: the big number for [focus] (watts, rpm, speed or bpm). */
+    private fun freeBigText(s: ScreenState, focus: FreeFocus): String = when (focus) {
+        FreeFocus.POWER -> s.power3s?.toString()
+        FreeFocus.CADENCE -> s.cadence?.takeIf { it > 0 }?.toString()
+        FreeFocus.SPEED -> s.speedMs?.let { String.format(java.util.Locale.forLanguageTag("pl"), "%.1f", it * if (s.imperial) 2.236936 else 3.6) }
+        FreeFocus.HEART_RATE -> s.heartRate?.takeIf { it > 0 }?.toString()
+    } ?: "--"
+
+    /** "Z3 Tempo" for a 0-based power zone. */
+    private fun zoneName(zone: Int): String = context.getString(
+        when (zone) {
+            0 -> R.string.zone_1
+            1 -> R.string.zone_2
+            2 -> R.string.zone_3
+            3 -> R.string.zone_4
+            4 -> R.string.zone_5
+            else -> R.string.zone_6
+        },
+    )
+
+    /**
+     * Free ride, number layouts: the badge right of the top row. With the watts big, the power zone
+     * they're in, filled with its colour (hidden without power); otherwise what the big number is.
+     */
+    private fun applyZoneBadge(v: RemoteViews, s: ScreenState, focus: FreeFocus, zone: Int?) {
+        val text = when (focus) {
+            FreeFocus.POWER -> zone?.let { zoneName(it) }
+            FreeFocus.CADENCE -> context.getString(R.string.focus_cadence)
+            FreeFocus.SPEED -> context.getString(if (s.imperial) R.string.focus_speed_mph else R.string.focus_speed_kmh)
+            FreeFocus.HEART_RATE -> context.getString(R.string.focus_hr)
+        }
+        if (text == null) {
+            v.setViewVisibility(R.id.zone_badge, View.GONE)
+            return
+        }
+        v.setViewVisibility(R.id.zone_badge, View.VISIBLE)
+        v.setTextViewText(R.id.zone_badge, text)
+        if (focus == FreeFocus.POWER && zone != null) {
+            val palette = ZonePalette.current
+            setBg(v, R.id.zone_badge, palette.tiles[zone.coerceAtMost(palette.tiles.size - 1)])
+            v.setTextColor(R.id.zone_badge, inkOn(s, palette.fills[zone.coerceAtMost(palette.fills.size - 1)]))
+        } else {
+            setBg(v, R.id.zone_badge, R.drawable.bg_outline)
+            v.setTextColor(R.id.zone_badge, color(R.color.text))
+        }
     }
 
     /**

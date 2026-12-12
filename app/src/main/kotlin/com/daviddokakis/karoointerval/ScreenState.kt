@@ -161,6 +161,10 @@ data class ScreenState(
     /** Which of its metrics each tile shows now (a tap goes on to the next). */
     val leftTileIndex: Int = 0,
     val rightTileIndex: Int = 0,
+    /** Settings › Żółta strefa: watts just outside the target range that show amber (0 = off). */
+    val nearRangeWatts: Int = PlanStore.NEAR_RANGE_DEFAULT,
+    /** Free ride: what the big number shows (tap the top row for the next). */
+    val freeFocus: FreeFocus = FreeFocus.POWER,
 ) {
     val workoutLoaded: Boolean get() = plan != null
     val stepCount: Int get() = plan?.steps?.size ?: 0
@@ -234,6 +238,20 @@ enum class WattsMode {
     val colorsBackground: Boolean get() = this == BACKGROUND || this == BOTH
 
     fun next(): WattsMode = entries[(ordinal + 1) % entries.size]
+}
+
+/**
+ * Free ride: what the big number shows (from KarooCockpit's tap-to-focus). Tap the top row to go
+ * on to the next; while it isn't power, the top row shows the watts instead.
+ */
+enum class FreeFocus {
+    POWER,
+    CADENCE,
+    SPEED,
+    HEART_RATE,
+    ;
+
+    fun next(): FreeFocus = entries[(ordinal + 1) % entries.size]
 }
 
 /** The workout so far (ⓘ): from START, while it runs. */

@@ -21,3 +21,17 @@ fun formatDuration(totalSec: Int): String {
         if (isEmpty()) append("0s")
     }
 }
+
+/**
+ * A clock of an hour or more split for drawing (from KarooCockpit): "1:07:48" -> ("1:07", ":48"),
+ * the hours and minutes big and the seconds small, so the clock fits a narrow space at a bigger
+ * size. Null for a clock under an hour (or anything else), which is drawn as it is.
+ */
+fun splitLongClock(text: String): Pair<String, String>? {
+    val m = Regex("""^(.*\d+:\d{2})(:\d{2})$""").find(text) ?: return null
+    if (m.groupValues[1].count { it == ':' } != 1) return null
+    return m.groupValues[1] to m.groupValues[2]
+}
+
+/** How big the seconds of [splitLongClock] are drawn, against the rest. */
+const val CLOCK_SECONDS_SCALE = 0.55f
